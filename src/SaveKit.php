@@ -2,6 +2,7 @@
 
 namespace Vipertecpro\Game3dSave;
 
+use Closure;
 use Vipertecpro\Game3d\Kit;
 use Vipertecpro\Game3d\Scene;
 
@@ -15,7 +16,13 @@ use Vipertecpro\Game3d\Scene;
  */
 final class SaveKit implements Kit
 {
-    public function __construct(private readonly SaveManager $saves) {}
+    /** @param  SaveManager|Closure(): SaveManager  $saves  the manager, or how to find it when a checkpoint comes (the app's, however often it is rebuilt) */
+    public function __construct(private readonly SaveManager|Closure $saves) {}
+
+    private function saves(): SaveManager
+    {
+        return $this->saves instanceof SaveManager ? $this->saves : ($this->saves)();
+    }
 
     public function name(): string
     {
@@ -38,7 +45,7 @@ final class SaveKit implements Kit
     public function handle(string $event, array $data): void
     {
         if ($event === 'checkpoint') {
-            $this->saves->checkpoint(is_string($data['slot'] ?? null) ? $data['slot'] : 'main', is_array($data['data'] ?? null) ? $data['data'] : null);
+            $this->saves()->checkpoint(is_string($data['slot'] ?? null) ? $data['slot'] : 'main', is_array($data['data'] ?? null) ? $data['data'] : null);
         }
     }
 }

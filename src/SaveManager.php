@@ -3,6 +3,7 @@
 namespace Vipertecpro\Game3dSave;
 
 use Closure;
+use InvalidArgumentException;
 use JsonException;
 use LogicException;
 
@@ -13,9 +14,13 @@ use LogicException;
  *   (cut short, edited, half-synced) loads the copy before it instead:
  *   `Recovered`. With both damaged it is `Corrupt`, kept as
  *   `<slot>.corrupt` for a look, and nothing loads.
- * - `schema()` is the game's data version now; `migrate($from, $up)` turns
- *   data at `$from` into `$from + 1`, and loading runs every step it needs.
- *   A slot from a newer game version is read (`Newer`) but never written.
+ * - `schema($version, $slot)` is a slot's data version now (1 at first);
+ *   `migrate($from, $up, $slot)` turns its data at `$from` into `$from + 1`,
+ *   and loading runs every step it needs. Each slot has its own (`main` by
+ *   default): the game's migrations never touch the economy's slot. A slot
+ *   from a newer game version is read (`Newer`) but never written, nor its
+ *   backup. The checksum covers the schema too.
+ * - Slot names are plain: letters, digits, `-` and `_`, up to 64.
  * - `autosave($slot, $state)` names what to save; `touch($slot)` saves it,
  *   at most once every `$minSeconds` (the rest wait for the next touch or
  *   `flush()`), and a scene's `checkpoint()` touches it from the engine.
@@ -25,9 +30,10 @@ use LogicException;
  */
 final class SaveManager
 {
-    private int $schema = 1;
+    /** @var array<string, int> by slot */
+    private array $schemas = [];
 
-    /** @var array<int, Closure(array<string, mixed>): array<string, mixed>> */
+    /** @var array<string, array<int, Closure(array<string, mixed>): array<string, mixed>>> by slot, then from */
     private array $migrations = [];
 
     /** @var array<string, array{state: Closure(): array<string, mixed>, minSeconds: float, last: ?float, pending: bool}> */
@@ -42,7 +48,7 @@ final class SaveManager
 
     public function slot(string $name = 'main'): Slot
     {
-        return new Slot($this, $name);
+        return new Slot($this, self::named($name));
     }
 
     /** @return list<string> the slots written */
@@ -58,25 +64,31 @@ final class SaveManager
         return $slots;
     }
 
-    /** The game's data version now (1 at first); slots at an older one are migrated as they load. */
-    public function schema(int $version): self
+    /** A slot's data version now (1 at first); saves at an older one are migrated as they load. */
+    public function schema(int $version, string $slot = 'main'): self
     {
-        $this->schema = max(1, $version);
+        $this->schemas[self::named($slot)] = max(1, $version);
 
         return $this;
     }
 
-    /** @param  Closure(array<string, mixed>): array<string, mixed>  $up  data at `$from` to data at `$from + 1` */
-    public function migrate(int $from, Closure $up): self
+    /** @param  Closure(array<string, mixed>): array<string, mixed>  $up  a slot's data at `$from` to data at `$from + 1` */
+    public function migrate(int $from, Closure $up, string $slot = 'main'): self
     {
-        $this->migrations[$from] = $up;
+        $this->migrations[self::named($slot)][$from] = $up;
 
         return $this;
+    }
+
+    private function schemaOf(string $slot): int
+    {
+        return $this->schemas[$slot] ?? 1;
     }
 
     /** @param  Closure(): array<string, mixed>  $state  what the slot holds, asked for as it is saved */
     public function autosave(string $slot, Closure $state, float $minSeconds = 2.0): self
     {
+        $slot = self::named($slot);
         $this->autosaves[$slot] = ['state' => $state, 'minSeconds' => max(0.0, $minSeconds), 'last' => null, 'pending' => false];
 
         return $this;
@@ -90,7 +102,8 @@ final class SaveManager
         }
         $auto = &$this->autosaves[$slot];
         $now = ($this->clock)();
-        if ($auto['last'] !== null && $now - $auto['last'] < $auto['minSeconds']) {
+        // A clock set back (now before the last save) saves rather than waiting for it to catch up.
+        if ($auto['last'] !== null && $now >= $auto['last'] && $now - $auto['last'] < $auto['minSeconds']) {
             $auto['pending'] = true;
 
             return;
@@ -128,16 +141,17 @@ final class SaveManager
 
     public function load(string $slot): SaveResult
     {
+        $slot = self::named($slot);
         $main = $this->read($slot);
         if ($main !== null) {
-            return $this->upgrade($main, SaveStatus::Ok);
+            return $this->upgrade($slot, $main, SaveStatus::Ok);
         }
         $backup = $this->read($slot.'.bak');
         if (! $this->store->exists($slot)) {
-            return $backup !== null ? $this->upgrade($backup, SaveStatus::Recovered) : new SaveResult(SaveStatus::Missing);
+            return $backup !== null ? $this->upgrade($slot, $backup, SaveStatus::Recovered) : new SaveResult(SaveStatus::Missing);
         }
         if ($backup !== null) {
-            return $this->upgrade($backup, SaveStatus::Recovered);
+            return $this->upgrade($slot, $backup, SaveStatus::Recovered);
         }
         $this->store->rename($slot, $slot.'.corrupt');
 
@@ -147,15 +161,20 @@ final class SaveManager
     /** @param  array<string, mixed>  $data */
     public function write(string $slot, array $data): SaveResult
     {
+        $slot = self::named($slot);
+        $schema = $this->schemaOf($slot);
         $existing = $this->read($slot);
-        if ($existing !== null && $existing['schema'] > $this->schema) {
-            return new SaveResult(SaveStatus::Newer, $existing['data'], $existing['schema'], $existing['savedAt']);
+        // A newer game's save, the slot or the backup a damaged slot would fall back on, is never written over.
+        foreach ([$existing, $existing === null ? $this->read($slot.'.bak') : null] as $newer) {
+            if ($newer !== null && $newer['schema'] > $schema) {
+                return new SaveResult(SaveStatus::Newer, $newer['data'], $newer['schema'], $newer['savedAt']);
+            }
         }
         $savedAt = (int) floor(($this->clock)());
         $bytes = json_encode([
-            'schema' => $this->schema,
+            'schema' => $schema,
             'savedAt' => $savedAt,
-            'checksum' => self::checksum($data),
+            'checksum' => self::checksum($schema, $data),
             'data' => $data,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
         // The slot before this write is kept: a write cut short (or damaged
@@ -165,11 +184,12 @@ final class SaveManager
         }
         $this->store->write($slot, $bytes);
 
-        return new SaveResult(SaveStatus::Ok, $data, $this->schema, $savedAt);
+        return new SaveResult(SaveStatus::Ok, $data, $schema, $savedAt);
     }
 
     public function delete(string $slot): void
     {
+        $slot = self::named($slot);
         foreach (['', '.bak', '.corrupt'] as $suffix) {
             $this->store->delete($slot.$suffix);
         }
@@ -197,7 +217,7 @@ final class SaveManager
             return null;
         }
         if (! is_array($envelope) || ! is_int($envelope['schema'] ?? null) || ! is_array($envelope['data'] ?? null)
-            || ! is_string($envelope['checksum'] ?? null) || ! hash_equals(self::checksum($envelope['data']), $envelope['checksum'])) {
+            || ! is_string($envelope['checksum'] ?? null) || ! hash_equals(self::checksum($envelope['schema'], $envelope['data']), $envelope['checksum'])) {
             return null;
         }
 
@@ -205,25 +225,36 @@ final class SaveManager
     }
 
     /** @param  array{schema: int, savedAt: ?int, data: array<string, mixed>}  $envelope */
-    private function upgrade(array $envelope, SaveStatus $status): SaveResult
+    private function upgrade(string $slot, array $envelope, SaveStatus $status): SaveResult
     {
-        if ($envelope['schema'] > $this->schema) {
+        $schema = $this->schemaOf($slot);
+        if ($envelope['schema'] > $schema) {
             return new SaveResult(SaveStatus::Newer, $envelope['data'], $envelope['schema'], $envelope['savedAt']);
         }
         $data = $envelope['data'];
-        for ($at = $envelope['schema']; $at < $this->schema; $at++) {
-            if (! isset($this->migrations[$at])) {
-                throw new LogicException("game3d-save: no migration from schema {$at} to ".($at + 1));
+        for ($at = $envelope['schema']; $at < $schema; $at++) {
+            if (! isset($this->migrations[$slot][$at])) {
+                throw new LogicException("game3d-save: no migration of '{$slot}' from schema {$at} to ".($at + 1));
             }
-            $data = ($this->migrations[$at])($data);
+            $data = ($this->migrations[$slot][$at])($data);
         }
 
-        return new SaveResult($status, $data, $this->schema, $envelope['savedAt']);
+        return new SaveResult($status, $data, $schema, $envelope['savedAt']);
     }
 
     /** @param  array<string, mixed>  $data */
-    private static function checksum(array $data): string
+    private static function checksum(int $schema, array $data): string
     {
-        return hash('sha256', json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+        return hash('sha256', $schema.':'.json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /** A slot's name, refused unless plain (no dots, slashes or spaces: never a backup's or a path). */
+    private static function named(string $slot): string
+    {
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/', $slot) !== 1) {
+            throw new InvalidArgumentException("game3d-save: a slot's name is letters, digits, - and _ (up to 64); '{$slot}' is not");
+        }
+
+        return $slot;
     }
 }
