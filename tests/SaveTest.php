@@ -57,7 +57,7 @@ it('refuses a schema step it was never given, loudly', function () {
     $this->saves->schema(2);
 
     $this->saves->slot('main')->load();
-})->throws(LogicException::class, 'no migration from schema 1 to 2');
+})->throws(LogicException::class, "no migration of 'main' from schema 1 to 2");
 
 it('loads the copy before the last write when the slot is cut short', function () {
     $this->saves->slot('main')->write(['level' => 1]);
@@ -123,4 +123,52 @@ it('deletes a slot with its backup', function () {
     $this->saves->slot('main')->delete();
 
     expect(glob($this->dir.'/*'))->toBe([]);
+});
+
+it('keeps a slot\'s schema and migrations to that slot: the game\'s never touch another\'s', function () {
+    $this->saves->slot('economy')->write(['wallet' => ['coins' => 7]]);
+    $this->saves->slot('main')->write(['gold' => 5]);
+    $this->saves->schema(2)->migrate(1, fn (array $d): array => ['coins' => $d['gold']]);
+
+    expect($this->saves->slot('main')->load()->data)->toBe(['coins' => 5])
+        ->and($this->saves->slot('economy')->load()->data)->toBe(['wallet' => ['coins' => 7]]);
+});
+
+it('counts a damaged schema number as damage, not as a newer game', function () {
+    $this->saves->slot('main')->write(['level' => 1]);
+    $this->saves->slot('main')->write(['level' => 2]);
+    file_put_contents($this->dir.'/main', str_replace('"schema":1', '"schema":9', (string) file_get_contents($this->dir.'/main')));
+
+    $loaded = $this->saves->slot('main')->load();
+
+    expect($loaded->status)->toBe(SaveStatus::Recovered)->and($loaded->data)->toBe(['level' => 1]);
+});
+
+it('never writes over a newer game\'s backup when the slot itself is damaged', function () {
+    $newer = (new SaveManager(new FileStore($this->dir), fn (): float => $this->now))->schema(5);
+    $newer->slot('main')->write(['v' => 1]);
+    $newer->slot('main')->write(['v' => 2]);
+    file_put_contents($this->dir.'/main', 'damaged');
+
+    $this->saves->slot('main')->write(['old' => true]);
+    $this->saves->slot('main')->write(['old' => true]);
+
+    expect($newer->slot('main')->load()->data)->toBe(['v' => 1]);
+});
+
+it('refuses a slot name that is not a plain name', function (string $name) {
+    $this->saves->slot($name);
+})->with(['main.bak', '../etc', '', 'a b'])->throws(InvalidArgumentException::class);
+
+it('autosaves when the clock is set back rather than waiting for it to catch up', function () {
+    $state = ['score' => 1];
+    $this->saves->autosave('main', function () use (&$state): array {
+        return $state;
+    }, minSeconds: 2.0);
+    $this->saves->touch('main');
+    $state = ['score' => 2];
+    $this->now -= 3600;
+    $this->saves->touch('main');
+
+    expect($this->saves->slot('main')->load()->data)->toBe(['score' => 2]);
 });

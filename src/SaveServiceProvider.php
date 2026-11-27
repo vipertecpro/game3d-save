@@ -15,6 +15,7 @@ final class SaveServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Game3d::kit(new SaveKit($this->app->make(SaveManager::class)));
+        // Found when a checkpoint comes, so the kit never holds a manager of an app rebuilt since.
+        Game3d::kit(new SaveKit(fn (): SaveManager => $this->app->make(SaveManager::class)));
     }
 }
