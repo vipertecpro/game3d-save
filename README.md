@@ -1,6 +1,6 @@
 # game3d-save
 
-![Latest version](https://img.shields.io/packagist/v/vipertecpro/game3d-save) ![Tests](https://img.shields.io/github/actions/workflow/status/vipertecpro/game3d-save/tests.yml?branch=main&label=tests) ![PHP](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/php) ![game3d](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/vipertecpro%2Fgame3d) ![Platforms](https://img.shields.io/badge/platforms-Android-informational) ![Licence](https://img.shields.io/packagist/l/vipertecpro/game3d-save) ![Downloads](https://img.shields.io/packagist/dt/vipertecpro/game3d-save)
+![Latest version](https://img.shields.io/packagist/v/vipertecpro/game3d-save) ![Tests](https://img.shields.io/github/actions/workflow/status/vipertecpro/game3d-save/tests.yml?branch=main&label=tests) ![PHP](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/php) ![game3d](https://img.shields.io/badge/game3d-%5E2.1-informational) ![Platforms](https://img.shields.io/badge/platforms-Android-informational) ![Licence](https://img.shields.io/packagist/l/vipertecpro/game3d-save) ![Downloads](https://img.shields.io/packagist/dt/vipertecpro/game3d-save)
 
 An add-on for game3d, a paid plugin for NativePHP Mobile sold at https://vipertecpro.com/products/game3d-engine (Android only). This add-on is free and MIT, and needs game3d to run. It is an independent project, not made or endorsed by NativePHP.
 
@@ -22,6 +22,14 @@ Save::flush();                            // what waits, now
 
 In a scene, `->checkpoint('main')` saves from the engine: in a command list
 (a finish line's contact rule) it needs no round trip of its own.
+
+## Install
+
+This add-on needs a game3d licence. From your dashboard at vipertecpro.com, add the game3d Composer repository and key (the two `composer config` commands shown there), then:
+
+```
+composer require vipertecpro/game3d-save
+```
 
 - **Where:** `storage/app/game3d-save`, the app's own files on the phone.
 - **Safe writes:** a temporary file renamed into place; the slot before it is kept as `<slot>.bak`.
