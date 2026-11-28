@@ -1,5 +1,9 @@
 # game3d-save
 
+![Latest version](https://img.shields.io/packagist/v/vipertecpro/game3d-save) ![Tests](https://img.shields.io/github/actions/workflow/status/vipertecpro/game3d-save/tests.yml?branch=main&label=tests) ![PHP](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/php) ![game3d](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/vipertecpro%2Fgame3d) ![Platforms](https://img.shields.io/badge/platforms-Android-informational) ![Licence](https://img.shields.io/packagist/l/vipertecpro/game3d-save) ![Downloads](https://img.shields.io/packagist/dt/vipertecpro/game3d-save)
+
+An add-on for game3d, a paid plugin for NativePHP Mobile sold at https://vipertecpro.com/products/game3d-engine (Android only). This add-on is free and MIT, and needs game3d to run. It is an independent project, not made or endorsed by NativePHP.
+
 Save slots for games made with game3d: versioned, checksummed, migrated as
 the game changes, and recovered when a slot is damaged. PHP only, MIT.
 
