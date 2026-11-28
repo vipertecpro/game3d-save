@@ -1,6 +1,6 @@
 # game3d-save
 
-![Latest version](https://img.shields.io/packagist/v/vipertecpro/game3d-save) ![Tests](https://img.shields.io/github/actions/workflow/status/vipertecpro/game3d-save/tests.yml?branch=main&label=tests) ![PHP](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/php) ![game3d](https://img.shields.io/badge/game3d-%5E2.1-informational) ![Platforms](https://img.shields.io/badge/platforms-Android-informational) ![Licence](https://img.shields.io/packagist/l/vipertecpro/game3d-save) ![Downloads](https://img.shields.io/packagist/dt/vipertecpro/game3d-save)
+![Latest version](https://img.shields.io/packagist/v/vipertecpro/game3d-save) ![Tests](https://img.shields.io/badge/tests-run%20locally-lightgrey) ![PHP](https://img.shields.io/packagist/dependency-v/vipertecpro/game3d-save/php) ![game3d](https://img.shields.io/badge/game3d-%5E2.1-informational) ![Platforms](https://img.shields.io/badge/platforms-Android-informational) ![Licence](https://img.shields.io/packagist/l/vipertecpro/game3d-save) ![Downloads](https://img.shields.io/packagist/dt/vipertecpro/game3d-save)
 
 An add-on for game3d, a paid plugin for NativePHP Mobile sold at https://vipertecpro.com/products/game3d-engine (Android only). This add-on is free and MIT, and needs game3d to run. It is an independent project, not made or endorsed by NativePHP.
 
@@ -37,3 +37,9 @@ composer require vipertecpro/game3d-save
 - **Versions:** each slot has its own `schema()` and `migrate()` steps (`main` by default), run on load, so a game's migrations never touch another slot (the economy's). A slot from a newer game is read (`Newer`) and never written over, nor its backup.
 - **Names:** slot names are letters, digits, `-` and `_`.
 - **Not a lock:** the checksum finds damage; it does not stop players editing their own saves.
+
+## Testing
+
+The tests need game3d ^2.1, which is not public, so they run where a licensed copy is
+installed: add the game3d repository as in Install, then run `composer install` and
+`vendor/bin/pest`.
