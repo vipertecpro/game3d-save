@@ -1,6 +1,6 @@
 {
     "name": "vipertecpro/game3d-save",
-    "description": "Save slots for game3d games: versioned, checksummed, migrated and recovered, written safely on the phone.",
+    "description": "Save slots for game3d games: versioned, checksummed, migrated and recovered, written safely on the phone. Needs game3d for NativePHP, a paid plugin.",
     "type": "library",
     "license": "MIT",
     "authors": [{"name": "vipertecpro", "homepage": "https://vipertecpro.com"}],
